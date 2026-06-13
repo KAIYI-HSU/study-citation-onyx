@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Onyx 技術分析 — Search 與 Citation 子系統深度研究</title>
+<style>
+  :root {
+    --bg: #fdfcfa;
+    --surface: #ffffff;
+    --text: #1f2328;
+    --text-soft: #57606a;
+    --border: #d0d7de;
+    --primary: #1f6feb;
+    --primary-soft: #ddf4ff;
+    --accent: #8250df;
+    --warn-bg: #fff8c5;
+    --warn-border: #d4a72c;
+    --good-bg: #dafbe1;
+    --good-border: #1a7f37;
+    --code-bg: #f6f8fa;
+    --code-text: #24292f;
+    --shadow: 0 1px 3px rgba(0,0,0,0.04), 0 1px 2px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC",
+                 "Microsoft JhengHei", "Noto Sans TC", "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    max-width: 1400px;
+    margin: 0 auto;
+    min-height: 100vh;
+  }
+  nav.toc {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 24px 16px 24px 24px;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 14px;
+  }
+  nav.toc h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-soft);
+    margin: 0 0 12px 0;
+  }
+  nav.toc ol {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  nav.toc ol li {
+    margin: 4px 0;
+  }
+  nav.toc a {
+    color: var(--text);
+    text-decoration: none;
+    display: block;
+    padding: 6px 10px;
+    border-radius: 6px;
+    transition: background 0.15s;
+  }
+  nav.toc a:hover {
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  nav.toc ol ol {
+    padding-left: 16px;
+    font-size: 13px;
+    color: var(--text-soft);
+  }
+  main {
+    padding: 48px 56px 96px 56px;
+    max-width: 960px;
+  }
+  header.cover {
+    margin-bottom: 56px;
+    padding-bottom: 32px;
+    border-bottom: 2px solid var(--border);
+  }
+  header.cover h1 {
+    font-size: 36px;
+    margin: 0 0 12px 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  header.cover .subtitle {
+    color: var(--text-soft);
+    font-size: 18px;
+    margin: 0 0 20px 0;
+  }
+  header.cover .meta {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    color: var(--text-soft);
+    font-size: 14px;
+  }
+  header.cover .meta strong { color: var(--text); }
+  h2 {
+    font-size: 28px;
+    margin-top: 64px;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    scroll-margin-top: 24px;
+  }
+  h3 {
+    font-size: 21px;
+    margin-top: 36px;
+    margin-bottom: 12px;
+    color: var(--accent);
+    scroll-margin-top: 24px;
+  }
+  h4 {
+    font-size: 17px;
+    margin-top: 24px;
+    margin-bottom: 8px;
+  }
+  p { margin: 0 0 14px 0; }
+  ul, ol { margin: 0 0 16px 0; padding-left: 28px; }
+  li { margin: 4px 0; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Liberation Mono", monospace;
+    font-size: 0.88em;
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 2px 6px;
+    border-radius: 4px;
+    word-break: break-all;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.6;
+    margin: 12px 0 20px 0;
+  }
+  pre code {
+    background: transparent;
+    padding: 0;
+    font-size: inherit;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 16px 0 24px 0;
+    font-size: 14px;
+    box-shadow: var(--shadow);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--code-bg);
+    font-weight: 600;
+  }
+  tr:nth-child(even) td { background: #fafbfc; }
+  blockquote {
+    border-left: 4px solid var(--primary);
+    background: var(--primary-soft);
+    margin: 16px 0;
+    padding: 12px 18px;
+    color: var(--text);
+    border-radius: 0 6px 6px 0;
+  }
+  .callout {
+    border: 1px solid var(--border);
+    border-left-width: 4px;
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    background: var(--surface);
+  }
+  .callout.warn { border-left-color: var(--warn-border); background: var(--warn-bg); }
+  .callout.good { border-left-color: var(--good-border); background: var(--good-bg); }
+  .callout.info { border-left-color: var(--primary); background: var(--primary-soft); }
+  .callout .label {
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    margin-right: 6px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+  }
+  .card h4 { margin-top: 0; }
+  .lifecycle {
+    counter-reset: stage;
+    margin: 24px 0;
+  }
+  .lifecycle .stage {
+    counter-increment: stage;
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px 18px 64px;
+    margin: 14px 0;
+    box-shadow: var(--shadow);
+  }
+  .lifecycle .stage::before {
+    content: counter(stage);
+    position: absolute;
+    left: 16px;
+    top: 18px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .lifecycle .stage h4 {
+    margin: 0 0 6px 0;
+    color: var(--primary);
+  }
+  .file-ref {
+    display: inline-block;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    padding: 1px 8px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 12.5px;
+    color: var(--text-soft);
+    margin: 2px 4px 2px 0;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-right: 6px;
+  }
+  .badge.py { background: #ddf4ff; color: #0969da; }
+  .badge.ts { background: #fff8c5; color: #9a6700; }
+  .badge.ee { background: #fbefff; color: #8250df; }
+  .prompt-box {
+    background: #0d1117;
+    color: #e6edf3;
+    border-radius: 8px;
+    padding: 24px;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 13.5px;
+    line-height: 1.7;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 16px 0 32px 0;
+  }
+  .prompt-box .hl { color: #79c0ff; }
+  .prompt-box .cmt { color: #8b949e; }
+  footer {
+    margin-top: 80px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    color: var(--text-soft);
+    font-size: 14px;
+  }
+  @media (max-width: 1024px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    main { padding: 32px 24px 64px 24px; }
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav class="toc">
+    <h2>目錄</h2>
+    <ol>
+      <li><a href="#ch1">1. 摘要與研究目標</a></li>
+      <li><a href="#ch2">2. 專案總覽</a>
+        <ol>
+          <li><a href="#ch2-1">2.1 倉庫佈局</a></li>
+          <li><a href="#ch2-2">2.2 技術棧</a></li>
+          <li><a href="#ch2-3">2.3 後端模組地圖</a></li>
+        </ol>
+      </li>
+      <li><a href="#ch3">3. 核心架構解析</a>
+        <ol>
+          <li><a href="#ch3-1">3.1 連接器框架</a></li>
+          <li><a href="#ch3-2">3.2 背景工作者 (Celery)</a></li>
+          <li><a href="#ch3-3">3.3 多租戶與企業版</a></li>
+          <li><a href="#ch3-4">3.4 聊天與 Agent 迴圈</a></li>
+        </ol>
+      </li>
+      <li><a href="#ch4">4. Search 子系統深度解析</a>
+        <ol>
+          <li><a href="#ch4-1">4.1 Search Pipeline 架構</a></li>
+          <li><a href="#ch4-2">4.2 查詢預處理</a></li>
+          <li><a href="#ch4-3">4.3 Hybrid Retrieval</a></li>
+          <li><a href="#ch4-4">4.4 Vespa 與 OpenSearch</a></li>
+          <li><a href="#ch4-5">4.5 後處理與排序</a></li>
+          <li><a href="#ch4-6">4.6 SearchTool 整合</a></li>
+          <li><a href="#ch4-7">4.7 資料模型與 Enums</a></li>
+          <li><a href="#ch4-8">4.8 Federated 與 Web Search</a></li>
+        </ol>
+      </li>
+      <li><a href="#ch5">5. Citation 子系統深度解析</a>
+        <ol>
+          <li><a href="#ch5-1">5.1 串流狀態機</a></li>
+          <li><a href="#ch5-2">5.2 三種輸出模式</a></li>
+          <li><a href="#ch5-3">5.3 Citation 工具與映射</a></li>
+          <li><a href="#ch5-4">5.4 Prompt 與引用指引</a></li>
+          <li><a href="#ch5-5">5.5 串流封包模型</a></li>
+          <li><a href="#ch5-6">5.6 前端渲染</a></li>
+          <li><a href="#ch5-7">5.7 邊界情況與測試</a></li>
+        </ol>
+      </li>
+      <li><a href="#ch6">6. Search → Citation 完整生命週期</a></li>
+      <li><a href="#ch7">7. 優缺點分析</a>
+        <ol>
+          <li><a href="#ch7-1">7.1 優勢</a></li>
+          <li><a href="#ch7-2">7.2 弱點與營運風險</a></li>
+        </ol>
+      </li>
+      <li><a href="#ch8">8. 重現用 Prompt</a></li>
+      <li><a href="#ch9">9. 結論與建議</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="cover">
+      <h1>Onyx 技術分析</h1>
+      <p class="subtitle">Search 與 Citation 子系統深度研究 — 從查詢到引用的完整生命週期</p>
+      <div class="meta">
+        <span><strong>研究對象</strong>：kaiyi-hsu/study-citation-onyx (Onyx, fork of Danswer)</span>
+        <span><strong>研究分支</strong>：claude/research-search-citation-31L9m</span>
+        <span><strong>日期</strong>：2026-05-11</span>
+      </div>
+    </header>
+
+    <!-- ============================================================ -->
+    <section id="ch1">
+      <h2>1. 摘要與研究目標</h2>
+      <p>
+        <strong>Onyx</strong> 是一個自架式 (self-hosted)、開源 (MIT) 的企業級
+        Gen-AI 搜尋與聊天平台,前身為 Danswer。它將公司內部多源知識
+        (Slack、Jira、Google Drive、Notion、Confluence 等 50+ 連接器)
+        匯入向量資料庫 (Vespa / OpenSearch),並透過 LLM Agent 提供帶引用 (citation)
+        的回答。
+      </p>
+      <p>
+        本份文件以 <em>「研究員 + 重現指南」</em> 的角度撰寫,
+        目的是讓讀者:
+      </p>
+      <ol>
+        <li>掌握 Onyx 整體架構、技術棧與優缺點。</li>
+        <li>深入理解 <strong>Search 子系統</strong> 的混合檢索 (hybrid retrieval)、
+            查詢改寫、權重式 RRF、LLM 文件選擇與上下文擴展機制。</li>
+        <li>深入理解 <strong>Citation 子系統</strong> 的串流狀態機、
+            三段輸出模式 (HYPERLINK / KEEP_MARKERS / REMOVE)、
+            前後端封包協定。</li>
+        <li>取得從「使用者輸入問題」到「畫面上出現可懸停的 [1] 引用」
+            的<strong>完整生命週期地圖</strong>。</li>
+        <li>取得一份可直接餵給其他 coding agent (Claude Code、Cursor、Codex 等)
+            的<strong>重現 Prompt</strong>,用以在另一專案內重建 Onyx 等價的
+            search & citation 邏輯。</li>
+      </ol>
+      <div class="callout info">
+        <span class="label">研究方法</span>
+        本文件基於對 Onyx 倉庫的全文閱讀產生,所有具體 file path 與類別/函式名
+        皆可在當前 working tree 找到並交叉驗證。引用使用
+        <code>路徑:行號</code> 慣例。
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch2">
+      <h2>2. 專案總覽</h2>
+
+      <h3 id="ch2-1">2.1 倉庫佈局</h3>
+      <table>
+        <thead><tr><th>路徑</th><th>內容</th></tr></thead>
+        <tbody>
+          <tr><td><code>backend/</code></td><td>Python (FastAPI) 後端,所有業務邏輯所在;入口 <code>backend/onyx/main.py</code></td></tr>
+          <tr><td><code>web/</code></td><td>Next.js 16 前端 (App Router、React 19、Tailwind 3、Radix UI、Opal Design System)</td></tr>
+          <tr><td><code>desktop/</code></td><td>Tauri 桌面應用,封裝 web 前端為 Win/Mac/Linux 原生程式</td></tr>
+          <tr><td><code>cli/</code></td><td>命令列工具,部署/管理用</td></tr>
+          <tr><td><code>deployment/</code></td><td>Docker Compose、Helm、Terraform、AWS ECS 樣板;支援 Standard 與 Lite 模式</td></tr>
+          <tr><td><code>docs/</code></td><td>使用者文件</td></tr>
+          <tr><td><code>extensions/</code></td><td>瀏覽器擴充元件 (Chrome 等)</td></tr>
+          <tr><td><code>widget/</code></td><td>可嵌入第三方網站的 JS 聊天 widget</td></tr>
+          <tr><td><code>mcp_server/</code></td><td>MCP (Model Context Protocol) 伺服器實作,把 Onyx 工具暴露給其他 AI Client</td></tr>
+        </tbody>
+      </table>
+
+      <h3 id="ch2-2">2.2 技術棧</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h4><span class="badge py">Backend</span> Python 3.11+</h4>
+          <ul>
+            <li>FastAPI 0.133 + Uvicorn</li>
+            <li>SQLAlchemy 2.0 + Alembic 1.18</li>
+            <li>PostgreSQL (psycopg2)</li>
+            <li>Redis 5.0 (cache、broker)</li>
+            <li>Celery 5.5 (背景工作者)</li>
+            <li>Vespa (主要) / OpenSearch 3.0 (替代) 向量+關鍵字 hybrid 檢索</li>
+            <li>LiteLLM 1.83 (多 LLM 供應商統一介面)</li>
+            <li>FastAPI-Users + httpx-oauth + python3-saml</li>
+            <li>Sentence Transformers 5.4 (embedding 模型伺服器)</li>
+            <li>OpenTelemetry + Sentry + Prometheus</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4><span class="badge ts">Frontend</span> Node.js + Next.js</h4>
+          <ul>
+            <li>Next.js 16 (App Router、SSR/ISR)</li>
+            <li>React 19 (含 React Compiler)</li>
+            <li>Tailwind CSS 3.4 + 自訂 Opal Design System</li>
+            <li>Radix UI、Headless UI</li>
+            <li>SWR 2.1 (資料抓取) + Zustand 5.0 (狀態)</li>
+            <li>Markdown:react-markdown + rehype/remark (含 KaTeX)</li>
+            <li>TypeScript 5.9 (嚴格模式)</li>
+            <li>Storybook 8.6、Jest 29、Playwright 1.39</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3 id="ch2-3">2.3 後端模組地圖</h3>
+      <p>以下為 <code>backend/onyx/</code> 中各子模組的職責對照,便於後續導航:</p>
+      <table>
+        <thead><tr><th>模組</th><th>職責</th></tr></thead>
+        <tbody>
+          <tr><td><code>auth/</code></td><td>FastAPI-Users、OAuth2/OIDC/SAML、JWT、API Key</td></tr>
+          <tr><td><code>chat/</code></td><td>Agent 迴圈 (<code>llm_loop.py</code>、<code>process_message.py</code>)、串流、引用、工具呼叫</td></tr>
+          <tr><td><code>connectors/</code></td><td>50+ 連接器 (Slack、Jira、GDrive…) 統一抽象</td></tr>
+          <tr><td><code>db/</code></td><td>SQLAlchemy ORM、Alembic 遷移、CRUD;多租戶 context 變數</td></tr>
+          <tr><td><code>document_index/</code></td><td>Vespa / OpenSearch 抽象層,負責索引、查詢、切塊、過濾</td></tr>
+          <tr><td><code>llm/</code></td><td>多 LLM 供應商抽象 (OpenAI/Anthropic/Gemini/Cohere/local)、成本/Token 追蹤、prompt cache</td></tr>
+          <tr><td><code>server/</code></td><td>API 路由,依功能分子目錄 (auth/chat/documents/agents/admin)</td></tr>
+          <tr><td><code>tools/</code></td><td>Agent 可用的工具 (search、web_search、Python、file reader、image gen、MCP)</td></tr>
+          <tr><td><code>indexing/</code></td><td>文件 ingestion pipeline:切塊 (Chonkie)、embedding、寫入向量 DB</td></tr>
+          <tr><td><code>background/</code></td><td>Celery worker 設定與任務</td></tr>
+          <tr><td><code>deep_research/</code></td><td>Agentic 多輪深度研究迴圈 (<code>dr_loop.py</code>)</td></tr>
+          <tr><td><code>kg/</code></td><td>知識圖譜抽取與分群,Vespa-backed</td></tr>
+          <tr><td><code>federated_connectors/</code></td><td>分散式連接器 (大型團隊權限同步)</td></tr>
+          <tr><td><code>tracing/</code></td><td>OpenTelemetry 與自家 LLMFlow 追蹤</td></tr>
+          <tr><td><code>secondary_llm_flows/</code></td><td>輔助 LLM 流程:查詢改寫、時間/來源過濾抽取</td></tr>
+          <tr><td><code>natural_language_processing/</code></td><td>NLP 工具 (停用詞、相似度)</td></tr>
+          <tr><td><code>voice/</code> / <code>image_gen/</code></td><td>STT/TTS、影像生成</td></tr>
+          <tr><td><code>evals/</code></td><td>Agent/RAG 品質評估框架</td></tr>
+          <tr><td><code>hooks/</code></td><td>擴展點:在 query 處理、LLM 呼叫前後注入自訂程式</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch3">
+      <h2>3. 核心架構解析</h2>
+
+      <h3 id="ch3-1">3.1 連接器框架</h3>
+      <p>
+        所有資料來源繼承 <code>BaseConnector[CT]</code> (<span class="file-ref">backend/onyx/connectors/interfaces.py</span>),
+        核心方法包含:
+      </p>
+      <ul>
+        <li><code>load_credentials()</code>:解析儲存的憑證</li>
+        <li><code>poll_source()</code> / <code>get_documents()</code>:增量或全量產出 Document</li>
+        <li><code>validate_connector_settings()</code>:預檢驗證</li>
+        <li>Checkpoint 持久化 (中斷可續傳)</li>
+        <li>權限同步 hooks (EE 功能)</li>
+      </ul>
+      <p>內建 50+ 連接器,覆蓋 SaaS、雲端儲存、知識庫、CRM、客服、Email、Web 爬蟲等類型。</p>
+
+      <h3 id="ch3-2">3.2 背景工作者 (Celery)</h3>
+      <p>Onyx 使用 thread-based Celery workers,並劃分多種專用佇列:</p>
+      <table>
+        <thead><tr><th>Worker</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>primary</td><td>系統協調:連接器刪除、Vespa sync、pruning、LLM 模型更新</td></tr>
+          <tr><td>docfetching</td><td>從外部來源抓取文件,觸發 docprocessing</td></tr>
+          <tr><td>docprocessing</td><td>切塊、embedding、寫入 Vespa</td></tr>
+          <tr><td>light / heavy</td><td>輕量 (metadata sync) / 重量 (pruning、CSV) 任務</td></tr>
+          <tr><td>monitoring</td><td>系統健康監控</td></tr>
+          <tr><td>user_file_processing</td><td>使用者上傳檔案處理</td></tr>
+          <tr><td>beat</td><td>Celery 排程器,15 秒 / 20 秒 / 5 分鐘 等不同週期</td></tr>
+        </tbody>
+      </table>
+      <div class="callout warn">
+        <span class="label">警示</span>
+        所有 Celery 任務必須提供 <code>expires=</code>,以避免無限制累積佇列;
+        且因為使用 thread pool,Celery 內建的 time-limit 機制失效,
+        timeout 邏輯需在任務內自行實作。
+      </div>
+
+      <h3 id="ch3-3">3.3 多租戶與企業版</h3>
+      <p>
+        企業版程式碼鏡像於 <code>backend/ee/onyx/</code>。多租戶採 Context 變數注入
+        <code>tenant_id</code>,DB 查詢一律以該欄位過濾;Alembic 為 shared 與
+        per-tenant 兩個 schema 各自跑遷移。
+      </p>
+      <p>EE 限定功能:RBAC 文件級權限、外部權限同步、Whitelabel、SCIM、
+         審計日誌、PostHog 分析、進階 Hooks。</p>
+
+      <h3 id="ch3-4">3.4 聊天與 Agent 迴圈</h3>
+      <p>
+        <span class="file-ref">backend/onyx/chat/llm_loop.py</span> 與
+        <span class="file-ref">backend/onyx/chat/process_message.py</span>
+        負責整體編排,流程概念如下:
+      </p>
+      <ol>
+        <li><strong>Context 組裝</strong>:system prompt (動態插入工具說明、日期、引用提示) + agent 自訂指令 + 聊天歷史 + 專案檔案 + 使用者訊息。</li>
+        <li><strong>工具構建</strong>:依 agent 設定組裝可用工具 (search、web search、Python、檔案、image gen、MCP、bash)。</li>
+        <li><strong>LLM 串流</strong>:呼叫 LLM,啟用 prompt cache。</li>
+        <li><strong>工具呼叫迴圈</strong>:擷取 tool calls → 並行執行 → 回填 → 直到產出最終答案或達 cycle 上限。</li>
+        <li><strong>Citation 處理</strong>:見 §5,以 streaming token 即時把 [N] 轉成可點擊連結。</li>
+        <li><strong>串流回應</strong>:以 SSE/WS 將 typed packets 推送到前端。</li>
+      </ol>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch4">
+      <h2>4. Search 子系統深度解析</h2>
+
+      <h3 id="ch4-1">4.1 Search Pipeline 架構</h3>
+      <p>
+        入口為 <span class="file-ref">backend/onyx/context/search/pipeline.py</span> 的
+        <code>search_pipeline()</code> (約 269–291 行),負責端到端編排:
+      </p>
+      <ol>
+        <li><strong>過濾條件構建</strong> (307–322):合併使用者選定 filter、persona 限制 (document sets、time cutoff)、ACL (<code>build_access_filters_for_user()</code>)、可選的自動偵測 filter。</li>
+        <li><strong>查詢正規化</strong> (324):用 <code>strip_stopwords()</code> 抽出 keywords。</li>
+        <li><strong>Chunk 檢索</strong> (326–342):呼叫 <code>search_chunks()</code> (<span class="file-ref">retrieval/search_runner.py</span>),傳入 <code>ChunkIndexRequest</code>。</li>
+        <li><strong>EE Post-query censoring</strong> (346–353):欄位級權限過濾。</li>
+        <li><strong>Chunk Merge</strong>:相鄰 chunk 合併為 <code>InferenceSection</code> (151–265)。</li>
+      </ol>
+      <p>關鍵資料類別:<code>ChunkSearchRequest</code>、<code>ChunkIndexRequest</code>、<code>IndexFilters</code>、<code>InferenceChunk</code>、<code>InferenceSection</code>。</p>
+
+      <h3 id="ch4-2">4.2 查詢預處理 (Query Understanding)</h3>
+      <p>位於 <code>backend/onyx/secondary_llm_flows/</code>:</p>
+      <ul>
+        <li><strong>semantic_query_rephrase()</strong> (<code>query_expansion.py</code>):以聊天歷史與使用者記憶為 context,將模糊問題改寫為獨立可搜尋的 query。</li>
+        <li><strong>keyword_query_expansion()</strong>:產生強調精確詞匹配的 keyword 變體。</li>
+        <li><strong>extract_time_filter()</strong> (<code>time_filter.py</code>):由 LLM 偵測時間限制 (例如「上一季」)。</li>
+        <li><strong>extract_source_filter()</strong> (<code>source_filter.py</code>):偵測來源類型 (例如「Confluence 文件」)。</li>
+      </ul>
+      <p>當 <code>auto_detect_filters=True</code> 時,pipeline 會以 <code>run_functions_in_parallel()</code> 同時跑 time / source 抽取。</p>
+
+      <h3 id="ch4-3">4.3 Hybrid Retrieval</h3>
+      <p>
+        核心位於 <span class="file-ref">backend/onyx/context/search/retrieval/search_runner.py</span> 的
+        <code>search_chunks()</code> (99–182):
+      </p>
+      <ol>
+        <li>判斷是否含 federated source (例如 Slack);若全為 federated 則跳過向量 DB 查詢。</li>
+        <li><strong>Hybrid 主流程</strong> <code>_embed_and_hybrid_search()</code> (56–85):用 <code>get_query_embedding()</code> 取得 query 向量,呼叫 <code>document_index.hybrid_retrieval()</code> 並傳入:
+          <ul>
+            <li><code>hybrid_alpha</code>:0.0 = 純 keyword,1.0 = 純 semantic,預設 0.5。</li>
+            <li><code>recency_bias_multiplier</code>:時間衰減倍率。</li>
+            <li>Ranking profile:alpha ≤ 0.3 → KEYWORD profile,否則 SEMANTIC。</li>
+          </ul>
+        </li>
+        <li><strong>Keyword-only</strong> (88–96):僅 OpenSearch 在 alpha == 0 時走純 BM25。</li>
+        <li><strong>Federated</strong> (134–137):為每個 federated source 平行執行 retrieval function。</li>
+        <li><strong>結果合併</strong> <code>combine_retrieval_results()</code> (32–53):以 <code>(document_id, chunk_id)</code> 去重、保留最高分、依 score 排序。</li>
+      </ol>
+
+      <h3 id="ch4-4">4.4 Vespa 與 OpenSearch</h3>
+      <p>
+        Vespa 為主索引;<span class="file-ref">backend/onyx/document_index/vespa/vespa_document_index.py</span>
+        中 <code>hybrid_retrieval()</code> (571–627) 構造 YQL,結合:
+      </p>
+      <ul>
+        <li>Embedding nearest-neighbor (內容向量 + title 向量)</li>
+        <li><code>userInput</code> + <code>weakAnd</code> 走 keyword</li>
+        <li>動態套用 ranking profile <code>hybrid_search_{keyword|semantic}_base_{embedding_dim}</code></li>
+        <li>傳入參數:<code>alpha</code>、<code>decay_factor</code>、<code>title_content_ratio</code></li>
+      </ul>
+      <p>
+        <code>chunk_retrieval.py</code> 的 <code>_vespa_hit_to_inference_chunk()</code> (107–175)
+        將 Vespa JSON hit 轉成 <code>InferenceChunk</code>,解析 metadata、updated_at、
+        match highlights、source links。
+      </p>
+      <p>
+        OpenSearch 替代位於 <code>document_index/opensearch/</code>,實作同一抽象介面,
+        改用 OpenSearch DSL + BM25 + 向量混合。
+      </p>
+
+      <h3 id="ch4-5">4.5 後處理與排序</h3>
+      <p>Onyx <strong>不</strong>使用獨立 cross-encoder reranker,而是依賴:</p>
+      <ol>
+        <li><strong>In-Vespa Ranking</strong>:profile 已混合 BM25 + 向量相似度 + 時間衰減 + title boost + per-doc boost。</li>
+        <li><strong>Chunk Merging</strong> (pipeline.py 151–265):同文件相鄰 chunk 合併。</li>
+        <li><strong>LLM 相關性過濾</strong>:於 SearchTool 中以 <code>select_sections_for_expansion()</code> 由 LLM 判定哪些 section 進入最終 context。</li>
+      </ol>
+
+      <h3 id="ch4-6">4.6 SearchTool 整合</h3>
+      <p>
+        <span class="file-ref">backend/onyx/tools/tool_implementations/search/search_tool.py</span>
+        是 Agent 實際呼叫的工具。<code>run()</code> 方法 (約 540–1000 行) 為核心,
+        執行下列 8 個步驟:
+      </p>
+      <ol>
+        <li><strong>預取 DB 資料</strong> (556–633):一次 session 內撈 ACL、SearchSettings、federated retrieval functions、Slack token,之後並行階段不再用 ORM,降低交易範圍。</li>
+        <li><strong>查詢擴展</strong> (646–689):並行跑 <code>semantic_query_rephrase()</code> 與 <code>keyword_query_expansion()</code>。</li>
+        <li><strong>查詢分組與權重</strong> (691–741):keyword query → <code>hybrid_alpha=0.2</code>;semantic query → 預設;case-insensitive 去重並累加權重;發送 <code>SearchToolQueriesDelta</code> 到 UI。</li>
+        <li><strong>並行檢索</strong> (753–814):semantic queries、keyword queries、Slack federated 同時跑,以 <code>run_functions_tuples_in_parallel()</code> 編排。</li>
+        <li><strong>結果合併</strong> (818–828):<strong>Weighted Reciprocal Rank Fusion (RRF)</strong> 以 <code>weighted_reciprocal_rank_fusion()</code> 融合多個排序。</li>
+        <li><strong>LLM 文件選擇</strong> (859–893):以 token 預算修剪後,由 LLM 透過 <code>select_sections_for_expansion()</code> 決定哪些 section 才實際進入答案 context。</li>
+        <li><strong>上下文擴展</strong> (912–968):對選中 section,平行 <code>expand_section_with_context()</code>,讓 LLM 決定要拉多少相鄰文字。</li>
+        <li><strong>回應構建</strong> (970–1000):<code>merge_overlapping_sections()</code>、轉 <code>SearchDocs</code>、構建 citation_mapping、回傳 <code>ToolResponse</code>。</li>
+      </ol>
+      <p>
+        <code>ToolResponse</code> 含兩個欄位:
+        <code>rich_response</code> (<code>SearchDocsResponse</code>:全部文件、UI 顯示子集、<code>citation_mapping: dict[int, str]</code>) 與
+        <code>llm_facing_response</code> (markdown 字串,直接餵給 LLM)。
+      </p>
+
+      <h3 id="ch4-7">4.7 資料模型與 Enums</h3>
+      <p>位於 <span class="file-ref">backend/onyx/context/search/models.py</span>、<span class="file-ref">enums.py</span>:</p>
+      <ul>
+        <li><code>BasicChunkRequest</code> / <code>ChunkSearchRequest</code> / <code>ChunkIndexRequest</code>:三層遞進的查詢請求。</li>
+        <li><code>BaseFilters</code> (使用者層) → <code>IndexFilters</code> (含 ACL、tenant_id、attached_document_ids、hierarchy_node_ids)。</li>
+        <li><code>InferenceChunk</code>:document_id、source_type、score、match_highlights、is_relevant、doc_summary、chunk_context。</li>
+        <li><code>InferenceSection</code>:center_chunk + chunks 列表 + combined_content。</li>
+        <li><code>PersonaSearchInfo</code>:persona 快照,避免 lazy-load。</li>
+        <li><code>SearchType</code>:KEYWORD / SEMANTIC / INTERNET。</li>
+        <li><code>RecencyBiasSetting</code>:FAVOR_RECENT (×2) / BASE_DECAY / NO_DECAY / AUTO。</li>
+      </ul>
+
+      <h3 id="ch4-8">4.8 Federated 與 Web Search</h3>
+      <p>
+        <strong>Federated Search</strong>:<code>backend/onyx/context/search/federated/slack_search.py</code>
+        提供 <code>slack_retrieval()</code>,直接呼叫 Slack API 撈訊息並轉為
+        <code>InferenceChunk</code>。SearchTool 中以單次而非每 query 重複的方式執行。
+      </p>
+      <p>
+        <strong>Web Search</strong>:<code>backend/onyx/tools/tool_implementations/web_search/web_search_tool.py</code>
+        為獨立工具,串接 Google PSE、Exa、Brave、SearXNG、Serper 等供應商;
+        結果以 <code>SavedSearchDoc.from_url()</code> 統一轉換,標記 <code>is_internet=True</code>。
+      </p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch5">
+      <h2>5. Citation 子系統深度解析</h2>
+
+      <h3 id="ch5-1">5.1 串流狀態機:DynamicCitationProcessor</h3>
+      <p>
+        核心檔案:<span class="file-ref">backend/onyx/chat/citation_processor.py</span> (626 行)。
+        類別 <code>DynamicCitationProcessor</code> 是一個<strong>逐 token 串流狀態機</strong>,
+        在 LLM 邊輸出邊偵測 citation 樣式 <code>[N]</code>,而<strong>不必</strong>緩存整段回應。
+      </p>
+      <p>關鍵狀態:</p>
+      <ul>
+        <li><code>self.curr_segment</code>:目前正在判定的工作緩衝區。</li>
+        <li><code>self.llm_out</code>:整段累積輸出 (用於偵測是否身處 code block)。</li>
+        <li><code>self.hold</code>:stop-stream 模式偵測用緩衝區。</li>
+        <li><code>self.citation_to_doc</code>:<code>{citation_num: SearchDoc}</code> 對應表。</li>
+        <li><code>self.seen_citations</code>:所有曾出現過的 citation (不論輸出模式)。</li>
+        <li><code>self.recent_cited_documents</code>:近期已引用文件,做去重 (5 個非 citation 字元後重置)。</li>
+      </ul>
+      <p>核心方法 <code>process_token(token)</code>:</p>
+      <ol>
+        <li>累積 token 至 <code>curr_segment</code> 與 <code>llm_out</code>。</li>
+        <li>若包含 backtick,呼叫 <code>in_code_block()</code> 計算三反引號奇偶數;在 code block 內<strong>跳過</strong> citation 處理。</li>
+        <li>用兩條 regex 比對:
+          <pre><code>citation_pattern = re.compile(
+    r"([\[【［]{2}\d+[\]】］]{2})|([\[【［]\d+(?:, ?\d+)*[\]】］])"
+)
+possible_citation_pattern = re.compile(r"([\[【［]+(?:\d+,? ?)*$)")</code></pre>
+          支援 <code>[1]</code>、<code>[1, 2, 3]</code>、<code>[[1]]</code>、全形 <code>【1】</code>、<code>［1］</code>。
+        </li>
+        <li>若偵測到「可能還沒結束」的 partial pattern → 緩衝住,等下一個 token。</li>
+        <li>若偵測到完整 pattern → 呼叫 <code>_process_citation()</code> (414–519) 抽出數字、查表、輸出。</li>
+        <li>串流結束時以 <code>process_token(None)</code> 觸發 flush。</li>
+      </ol>
+
+      <h3 id="ch5-2">5.2 三種輸出模式 (CitationMode)</h3>
+      <table>
+        <thead><tr><th>模式</th><th>輸出形式</th><th>是否發 CitationInfo</th><th>典型用途</th></tr></thead>
+        <tbody>
+          <tr><td><code>HYPERLINK</code></td><td><code>[[1]](url)</code> markdown 連結</td><td>是 (含去重)</td><td>給使用者看的最終回答</td></tr>
+          <tr><td><code>KEEP_MARKERS</code></td><td>保留原 <code>[1]</code></td><td>否</td><td>Deep research 中間報告,稍後用 <code>collapse_citations()</code> 重編號</td></tr>
+          <tr><td><code>REMOVE</code></td><td>整段移除 <code>[N]</code></td><td>否</td><td>非使用者面 (Discord/Slack bot)</td></tr>
+        </tbody>
+      </table>
+      <p>選擇邏輯位於 <span class="file-ref">backend/onyx/chat/llm_loop.py:671</span>:</p>
+      <pre><code>citation_processor = DynamicCitationProcessor(
+    citation_mode=(
+        CitationMode.HYPERLINK if include_citations else CitationMode.REMOVE
+    )
+)</code></pre>
+
+      <h3 id="ch5-3">5.3 Citation 工具與映射</h3>
+      <p>
+        <span class="file-ref">backend/onyx/chat/citation_utils.py</span> 提供三個關鍵函式:
+      </p>
+      <ul>
+        <li><strong><code>update_citation_processor_from_tool_response()</code></strong> (10–53):
+            每當 search tool 回傳,從 <code>SearchDocsResponse.citation_mapping</code> (citation_num → doc_id) 反查 SearchDoc,
+            呼叫 <code>processor.update_citation_mapping(...)</code> 把新編號塞給 processor。</li>
+        <li><strong><code>extract_citation_order_from_text()</code></strong> (56–97):
+            從文字依首次出現順序抽出去重的 citation 列表。</li>
+        <li><strong><code>collapse_citations()</code></strong> (100–221):
+            將分散的高號碼 (例如 [25]、[30]) 重新編號為連續小號 (例如 [3]、[4]),
+            維持文件身份不變;deep research 最終 report 用。</li>
+      </ul>
+
+      <h3 id="ch5-4">5.4 Prompt 與引用指引</h3>
+      <p>
+        <span class="file-ref">backend/onyx/prompts/chat_prompts.py</span> 定義對 LLM 的指令字串。
+        <strong>關鍵變數</strong>:
+      </p>
+      <pre><code>REQUIRE_CITATION_GUIDANCE = """
+CRITICAL: If referencing knowledge from searches, cite relevant statements
+INLINE using the format [1], [2], [3], etc. to reference the "document" field.
+DO NOT provide any links following the citations. Cite inline as opposed to
+leaving all citations until the very end of the response.
+"""</code></pre>
+      <p>還有 <code>CITATION_REMINDER</code>、<code>LAST_CYCLE_CITATION_REMINDER</code>、<code>OPEN_URL_REMINDER</code> 等,在工具呼叫後 / 最後一輪 / web_search 後分別注入,確保 LLM 不會忘記引用格式。</p>
+
+      <h3 id="ch5-5">5.5 串流封包模型</h3>
+      <p>位於 <span class="file-ref">backend/onyx/server/query_and_chat/streaming_models.py</span>:</p>
+      <pre><code>class StreamingType(str, Enum):
+    CITATION_INFO = "citation_info"
+    # ...
+
+class CitationInfo(BaseObj):
+    type: Literal["citation_info"] = StreamingType.CITATION_INFO.value
+    citation_number: int   # 例 1
+    document_id: str       # 對應的文件 id</code></pre>
+      <p>
+        Processor 以 generator 形式輸出 <code>str | CitationInfo</code>,
+        在 <span class="file-ref">backend/onyx/chat/llm_step.py</span> 的
+        <code>_emit_citation_results()</code> (1050–1071) 中包成 <code>Packet</code> 後 yield。
+        值得注意:<strong>CitationInfo 會在</strong> <code>[[1]](url)</code> <strong>文字之前</strong>
+        被送出,讓前端能先準備 metadata 再渲染連結。
+      </p>
+
+      <h3 id="ch5-6">5.6 前端渲染</h3>
+      <p>
+        前端引用元件:<span class="file-ref">web/src/components/search/results/Citation.tsx</span>。
+        運作方式:
+      </p>
+      <ol>
+        <li>後端送出 <code>[[1]](url)</code> markdown。</li>
+        <li>Markdown parser 將其渲染為 <code>&lt;Citation&gt;</code> React 元件。</li>
+        <li>呈現為一個小型 badge (內容是來源名稱或標題截斷),Radix Tooltip 包裹。</li>
+        <li>Hover → 顯示 <code>CompactDocumentCard</code> 預覽 (標題、摘要、metadata)。</li>
+        <li>Click → 在側邊欄打開完整文件。</li>
+      </ol>
+
+      <h3 id="ch5-7">5.7 邊界情況與測試</h3>
+      <p>測試檔:<span class="file-ref">backend/tests/unit/onyx/chat/test_citation_processor.py</span> (600+ 行)。涵蓋:</p>
+      <table>
+        <thead><tr><th>邊界情況</th><th>處理方式</th></tr></thead>
+        <tbody>
+          <tr><td>跨 token 切斷的 citation (如 <code>"[", "1", "]"</code>)</td><td><code>curr_segment</code> 緩衝</td></tr>
+          <tr><td>連續 <code>[1][2]</code></td><td>不額外加空白</td></tr>
+          <tr><td>逗號分隔 <code>[1, 2, 3]</code></td><td>切分後逐一處理</td></tr>
+          <tr><td>雙括號 <code>[[1]]</code></td><td>regex group 1 匹配</td></tr>
+          <tr><td>全形 <code>【1】</code> <code>［1］</code></td><td>regex 已含 unicode 變體</td></tr>
+          <tr><td>code block 內的 <code>[1]</code></td><td>三反引號奇偶數判斷,跳過</td></tr>
+          <tr><td>未知/未對應的編號</td><td>僅 log warning,不中斷</td></tr>
+          <tr><td>同一文件短時間內被引用兩次</td><td>第二次仍輸出文字連結,但<strong>不</strong>再發 CitationInfo</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch6">
+      <h2>6. Search → Citation 完整生命週期</h2>
+      <p>
+        本章是文件的核心 — 把 §4 與 §5 串成一條<strong>從使用者輸入到畫面渲染</strong>
+        的時間線。每一階段下方標註對應的 file:line 與資料型別,讓他人可一比一覆現。
+      </p>
+      <div class="lifecycle">
+
+        <div class="stage">
+          <h4>使用者送出訊息</h4>
+          <p>前端 (<code>web/src/app/app/.../message/...</code>) 透過 SSE/WebSocket 將訊息打到 <code>/api/chat/...</code>;後端進入 <span class="file-ref">backend/onyx/chat/process_message.py</span>。</p>
+        </div>
+
+        <div class="stage">
+          <h4>Agent 迴圈啟動 (llm_loop.py)</h4>
+          <p>在 <span class="file-ref">backend/onyx/chat/llm_loop.py</span> 約 668–683 行建立 <code>DynamicCitationProcessor</code>,模式由 <code>include_citations</code> 決定。同時,若上下文含專案檔,先注入 <code>project_citation_mapping</code>。</p>
+        </div>
+
+        <div class="stage">
+          <h4>System Prompt 注入引用指引</h4>
+          <p><span class="file-ref">backend/onyx/prompts/chat_prompts.py</span> 的 <code>REQUIRE_CITATION_GUIDANCE</code> 等字串被插入 system prompt,告訴 LLM「使用 [1] [2] 內聯格式」。</p>
+        </div>
+
+        <div class="stage">
+          <h4>LLM 決定呼叫 search 工具</h4>
+          <p>LLM 透過 tool calling 調用 SearchTool。<span class="file-ref">backend/onyx/tools/tool_implementations/search/search_tool.py</span> <code>run()</code> 開始執行 8 步流程 (見 §4.6)。</p>
+        </div>
+
+        <div class="stage">
+          <h4>查詢擴展 (Secondary LLM Flows)</h4>
+          <p>並行跑 <code>semantic_query_rephrase()</code> + <code>keyword_query_expansion()</code> (<span class="file-ref">backend/onyx/secondary_llm_flows/query_expansion.py</span>);可選 <code>extract_time_filter()</code> + <code>extract_source_filter()</code>。產出多個帶權重的查詢。</p>
+        </div>
+
+        <div class="stage">
+          <h4>並行 Hybrid 檢索</h4>
+          <p>多個查詢、Slack federated、可選 web search,全部以 <code>run_functions_tuples_in_parallel()</code> 並行;每個查詢經 <span class="file-ref">backend/onyx/context/search/retrieval/search_runner.py</span> <code>search_chunks()</code> → <code>document_index.hybrid_retrieval()</code> 走 Vespa YQL,回傳 <code>InferenceChunk[]</code>。</p>
+        </div>
+
+        <div class="stage">
+          <h4>Weighted RRF 融合</h4>
+          <p><code>weighted_reciprocal_rank_fusion()</code> (search_tool.py 818) 將不同查詢的排序融合為單一排名;<code>combine_retrieval_results()</code> 去重並排序。</p>
+        </div>
+
+        <div class="stage">
+          <h4>Chunk 合併為 Section</h4>
+          <p><code>merge_individual_chunks()</code> (pipeline.py 151–265) 將同文件相鄰 chunk 合併為 <code>InferenceSection</code>,提供更完整上下文。</p>
+        </div>
+
+        <div class="stage">
+          <h4>LLM 篩選與 Context 擴展</h4>
+          <p><code>select_sections_for_expansion()</code> 由 LLM 判定哪些 section 真的相關;選中者再由 <code>expand_section_with_context()</code> 平行擴展鄰近文字。最後 <code>merge_overlapping_sections()</code> 處理重疊。</p>
+        </div>
+
+        <div class="stage">
+          <h4>SearchDocsResponse 與 citation_mapping</h4>
+          <p>SearchTool 構建 <code>SearchDocsResponse</code> (<span class="file-ref">context/search/models.py:343</span>):含 <code>search_docs</code>、<code>displayed_docs</code>、<code>citation_mapping: dict[int, str]</code> (citation 編號 → document_id);<code>llm_facing_response</code> 是 markdown 字串,標頭附上 [1]、[2]…的編號區塊。</p>
+        </div>
+
+        <div class="stage">
+          <h4>注入到 Citation Processor</h4>
+          <p>llm_loop 接到 tool response,呼叫 <code>update_citation_processor_from_tool_response()</code> (<span class="file-ref">backend/onyx/chat/citation_utils.py:10</span>),把 <code>{1: SearchDoc, 2: SearchDoc, ...}</code> 寫入 <code>processor.citation_to_doc</code>。</p>
+        </div>
+
+        <div class="stage">
+          <h4>LLM 開始回答 (含 [N])</h4>
+          <p>把 <code>llm_facing_response</code> 與引用提示重新送 LLM,LLM 開始 token-by-token 串流答覆,內含 <code>[1]</code>、<code>[1, 2]</code>、甚至全形 <code>【1】</code>。</p>
+        </div>
+
+        <div class="stage">
+          <h4>Token 串流注入 Citation Processor</h4>
+          <p><span class="file-ref">backend/onyx/chat/llm_step.py:1142</span> 將每個 content token 餵進 <code>processor.process_token(content_chunk)</code>;processor 以狀態機判定:</p>
+          <ul>
+            <li>若 token 為一般文字 → 直接 yield 字串。</li>
+            <li>若偵測到 partial citation → 緩衝住、不 yield。</li>
+            <li>若偵測到完整 <code>[N]</code> → 查 <code>citation_to_doc</code>,先 yield <code>CitationInfo(citation_number, document_id)</code> packet,再 yield 替換後的 <code>[[N]](url)</code> markdown 字串。</li>
+            <li>同文件 5 字內重複 → 仍 yield 文字,但<strong>跳過</strong> CitationInfo 以節省封包。</li>
+          </ul>
+        </div>
+
+        <div class="stage">
+          <h4>封包推送至前端</h4>
+          <p><code>_emit_citation_results()</code> 將 generator 結果包成 <code>Packet</code> (含 turn_index 等 placement 資訊),透過串流通道 (SSE/WS) 送到瀏覽器。</p>
+        </div>
+
+        <div class="stage">
+          <h4>前端渲染 Citation</h4>
+          <p>前端的 markdown renderer 看到 <code>[[1]](url)</code> 即渲染 <span class="file-ref">web/src/components/search/results/Citation.tsx</span>,透過 Radix Tooltip 提供 hover 預覽,點擊則開啟側欄文件檢視。</p>
+        </div>
+
+        <div class="stage">
+          <h4>串流結束 / 後續輪次</h4>
+          <p>串流結束時呼叫 <code>processor.process_token(None)</code> flush 剩餘緩衝。整輪結束後,<code>seen_citations</code> 與 <code>cited_documents_in_order</code> 可被儲存或顯示於側邊「已引用文件」清單。</p>
+        </div>
+
+      </div>
+
+      <div class="callout good">
+        <span class="label">關鍵設計</span>
+        Onyx 的引用 UX 之所以順暢,關鍵在於<strong>串流期間就完成 citation 重寫</strong>(而非 LLM 答完再後處理),
+        並且<strong>先送 metadata、再送文字</strong>,讓前端可立即準備 tooltip 內容,
+        無感地產出可懸停的彩色 badge。
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch7">
+      <h2>7. 優缺點分析</h2>
+
+      <h3 id="ch7-1">7.1 優勢</h3>
+      <ol>
+        <li><strong>模組化與可擴展</strong>:連接器、工具、LLM 供應商皆走抽象介面,新增不需改 core。</li>
+        <li><strong>多租戶友善</strong>:Context 變數注入、per-tenant schema 遷移、EE 權限同步。</li>
+        <li><strong>連接器覆蓋廣</strong>:50+ 內建連接器,涵蓋主流 SaaS。</li>
+        <li><strong>進階 RAG + Agentic Search</strong>:hybrid 檢索 + weighted RRF + LLM 篩選 + deep research,讓答案品質 (與引用)優於單純向量檢索。</li>
+        <li><strong>LLM 供應商敏捷</strong>:LiteLLM 統一介面,成本追蹤、prompt cache 內建。</li>
+        <li><strong>完整工具生態</strong>:Python 執行、web search、影像生成、MCP,Agent 行動空間大。</li>
+        <li><strong>Production-grade 基礎建設</strong>:Celery thread workers、Redis、OpenTelemetry、Sentry、K8s probes。</li>
+        <li><strong>串流式 UX</strong>:Citation 在串流期就替換完成,前端可即時 hover。</li>
+      </ol>
+
+      <h3 id="ch7-2">7.2 弱點與營運風險</h3>
+      <ol>
+        <li><strong>Vespa 營運成本高</strong>:JVM、schema 版本、cluster 管理、單點失效風險。</li>
+        <li><strong>Fork 維護負擔</strong>:從 Danswer 分支演化,upstream 補丁難 backport。</li>
+        <li><strong>Celery 觀察性弱</strong>:任務積壓、dead-letter 需手動處理;UI 不一定看得到。</li>
+        <li><strong>無 dynamic LLM fallback</strong>:每個 persona 綁定一個供應商,主供應商當機時無自動切換。</li>
+        <li><strong>Context 壓縮策略保守</strong>:長對話可能丟失重要 context,缺 hierarchical summarization。</li>
+        <li><strong>KG 推理較淺</strong>:目前止於 entity/relation 抽取,未做 multi-hop 推理。</li>
+        <li><strong>權限同步複雜</strong>:LDAP/AzureAD/Okta 邊界情況多 (nested groups、dynamic rules)。</li>
+        <li><strong>部署複雜度高</strong>:Frontend、Backend、多種 Celery worker、Postgres、Redis、Vespa、Model server,DevOps 門檻高。</li>
+        <li><strong>不使用獨立 reranker</strong>:雖節省延遲,但對品質敏感場景較弱;可考慮加 cross-encoder。</li>
+      </ol>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch8">
+      <h2>8. 重現用 Prompt(可直接交付給其他 Coding Agent)</h2>
+      <p>
+        以下 Prompt 可貼給 Claude Code、Cursor、Codex 等 coding agent,
+        用以在新專案內<strong>覆現</strong> Onyx 等價的 search & citation 邏輯
+        (不假設目標專案使用 Vespa 或 Onyx 的 ORM,著重於設計與行為)。
+        Prompt 為英文(coding agent 通常以英文 prompt 表現最佳)。
+      </p>
+      <div class="prompt-box">
+<span class="cmt"># =====================================================================</span>
+<span class="cmt"># Recreate Onyx-style Search & Citation in a new codebase</span>
+<span class="cmt"># Target audience: Claude Code / Cursor / Codex / similar coding agents</span>
+<span class="cmt"># Source of truth for design: Onyx (open-source, fork of Danswer)</span>
+<span class="cmt"># =====================================================================</span>
+
+You are implementing a Retrieval-Augmented Generation (RAG) chat feature
+that mirrors Onyx's "search → citation" lifecycle. Build it incrementally
+and verify each stage before moving on. Pick whatever vector DB and web
+framework already exist in the target repo (do NOT introduce Vespa unless
+already present); the design below is what matters, not the specific
+infrastructure.
+
+<span class="hl">## 1. Data Models (mirror Onyx's contracts)</span>
+
+Define typed models (Pydantic / dataclasses / TS interfaces — match the
+host language). Names should track Onyx so the design is recognizable:
+
+- `BaseFilters` — user-selected filters (source_type[], document_set[],
+  time_cutoff, tags{}).
+- `IndexFilters` — `BaseFilters` plus resolved ACL (user_id, tenant_id,
+  attached_document_ids).
+- `BasicChunkRequest` — { query: str, hybrid_alpha: float | None,
+  recency_bias_multiplier: float, limit: int | None }.
+- `ChunkSearchRequest = BasicChunkRequest + BaseFilters`.
+- `ChunkIndexRequest = BasicChunkRequest + IndexFilters + keywords[]`.
+- `InferenceChunk` — { document_id, chunk_id, content, blurb,
+  source_type, semantic_identifier, score, match_highlights[],
+  metadata{}, doc_summary, chunk_context, is_relevant?, source_link? }.
+- `InferenceSection` — { center_chunk: InferenceChunk,
+  chunks: InferenceChunk[], combined_content: str }.
+- `SearchDoc` — projection of `InferenceChunk` for the UI
+  (semantic_identifier, blurb, source_type, link, updated_at,
+  primary_owners[], match_highlights[]).
+- `SearchDocsResponse` — { search_docs: SearchDoc[],
+  displayed_docs: SearchDoc[] | None,
+  citation_mapping: dict[int, str]      <span class="cmt"># int → document_id</span>
+  }.
+- Enums: `SearchType {KEYWORD, SEMANTIC, INTERNET}`,
+  `RecencyBiasSetting {FAVOR_RECENT, BASE_DECAY, NO_DECAY, AUTO}`,
+  `CitationMode {REMOVE, KEEP_MARKERS, HYPERLINK}`.
+
+<span class="hl">## 2. Search Pipeline</span>
+
+Implement an orchestrator `search_pipeline(request, user, persona)` that:
+
+1. Builds `IndexFilters` by merging user filters, persona constraints
+   (document sets, time cutoff), and ACL fetched once from DB. Use a
+   single short DB session up front; do NOT keep ORM objects past this
+   point — convert to plain dataclasses to avoid lazy loads.
+2. Strips stopwords from the query to populate `keywords`.
+3. Optionally runs <span class="hl">secondary LLM flows in parallel</span>:
+   - `semantic_query_rephrase(history, llm, user_info)` → standalone
+     query string.
+   - `keyword_query_expansion(query, llm)` → list of short keyword
+     variants.
+   - `extract_time_filter(query, llm)` → datetime cutoff +
+     recency bias flag (optional, can stub initially).
+   - `extract_source_filter(query, llm)` → source filter (optional).
+4. Calls `search_chunks(...)` (hybrid retrieval, see §3) and any
+   federated retrieval functions in parallel.
+5. Merges results via `combine_retrieval_results()` (dedupe by
+   `(document_id, chunk_id)`, keep max score, sort desc).
+6. Applies any post-query censoring (RBAC).
+7. Returns chunks; merging into `InferenceSection` happens later in
+   the SearchTool layer.
+
+<span class="hl">## 3. Hybrid Retrieval</span>
+
+Implement `search_chunks(request, document_index, user)`:
+
+- Embed the query (cache embeddings with TTL keyed by query + model).
+- Call `document_index.hybrid_retrieval(query, embedding, keywords,
+  filters, hybrid_alpha, recency_bias_multiplier, query_type)`. The
+  backend MUST blend, in a single query if possible:
+    - BM25 / keyword score (weight = 1 − alpha)
+    - Vector cosine on content + on title (weight = alpha)
+    - Time decay multiplier (recency)
+    - Title-vs-content boost ratio
+    - Per-document static boost field
+- Default `hybrid_alpha = 0.5`. Use `0.2` for keyword-emphasized queries
+  (those that came from `keyword_query_expansion`).
+- Choose ranking profile based on alpha threshold (≤0.3 → KEYWORD profile,
+  else SEMANTIC).
+- Return `InferenceChunk[]` with `score`, `match_highlights`, metadata
+  parsed from JSON.
+
+<span class="hl">## 4. SearchTool (LLM-facing)</span>
+
+Implement `SearchTool.run(query, override_kwargs?)` which is what an
+LLM agent calls. Steps:
+
+1. <span class="hl">Prefetch DB data once</span>: ACL, search settings,
+   federated tokens. Detach ORM rows into plain objects.
+2. <span class="hl">Query expansion in parallel</span>: rephrase +
+   keyword expansion (skippable via override).
+3. <span class="hl">Group queries with weights</span>:
+   semantic queries (alpha=None), keyword queries (alpha=0.2);
+   case-insensitive dedupe; sum weights of duplicates.
+   Emit a `SearchToolQueriesDelta` event for UI transparency.
+4. <span class="hl">Parallel retrieval</span>: run all queries
+   concurrently; also run any federated source (e.g. Slack) ONCE,
+   not per query.
+5. <span class="hl">Weighted Reciprocal Rank Fusion</span>:
+   `score(chunk) = Σ_q weight(q) / (k + rank_q(chunk))` with k=60.
+6. Merge adjacent chunks of the same document into
+   `InferenceSection`s (`merge_individual_chunks`).
+7. <span class="hl">LLM document selection</span>:
+   trim by token budget, then ask the LLM
+   "which sections are relevant?" → set `displayed_docs`.
+8. <span class="hl">Context expansion</span>: for each selected section,
+   ask the LLM in parallel how much surrounding context to include;
+   call `expand_section_with_context()` accordingly.
+9. <span class="hl">Build response</span>: merge overlapping sections,
+   convert to `SearchDocs`, compose `citation_mapping`
+   ({1: doc_a, 2: doc_b, ...}), render an LLM-facing markdown string
+   that prefixes each section with `[N]` so the LLM can cite by number.
+10. Return both:
+    - `rich_response: SearchDocsResponse` (for UI + downstream),
+    - `llm_facing_response: str` (the markdown the LLM will read).
+
+<span class="hl">## 5. Citation Subsystem</span>
+
+Implement `DynamicCitationProcessor` — a streaming state machine:
+
+State:
+- `curr_segment: str` — pending tokens awaiting citation decision
+- `llm_out: str` — full accumulated text (for code-block detection)
+- `citation_to_doc: dict[int, SearchDoc]` — dynamic mapping
+- `seen_citations: dict[int, SearchDoc]` — every cite ever observed
+- `cited_documents_in_order: list[SearchDoc]` — first-citation order
+- `recent_cited_documents: set[str]` — recent doc_ids; clear after
+   5 non-citation chars (used to suppress repeat CitationInfo)
+
+API:
+- `update_citation_mapping(mapping: dict[int, SearchDoc])` —
+  called every time a new tool response arrives.
+- `process_token(token: str | None) -> Generator[str | CitationInfo]`
+  - `None` means flush.
+  - Detect code blocks via triple-backtick parity; SKIP citation
+    processing inside code blocks.
+  - Use two regexes:
+    - `complete   = r"([\[【［]{2}\d+[\]】］]{2})|([\[【［]\d+(?:, ?\d+)*[\]】］])"`
+    - `partial    = r"([\[【［]+(?:\d+,? ?)*$)"`
+  - On partial match → buffer (do not yield).
+  - On complete match → split numbers, look up doc(s), then:
+    - HYPERLINK mode: yield `CitationInfo(num, doc_id)` FIRST,
+      then yield `[[N]](link)` markdown text. Suppress
+      `CitationInfo` if doc was cited within the recent window
+      (still emit the formatted text).
+    - KEEP_MARKERS: yield original `[N]` unchanged, no CitationInfo.
+    - REMOVE: yield nothing for the citation; strip preceding space
+      if next char is space/punctuation to avoid double spaces.
+  - Always update `seen_citations` regardless of mode.
+  - Validate citation numbers; on missing/invalid, log warn and
+    still emit text (do not crash).
+
+Wire it in:
+- In the LLM streaming loop, route every content token through
+  `processor.process_token(token)` and forward yielded items as
+  `Packet` events: text → `AgentResponseDelta(content=…)`,
+  CitationInfo → its own packet type.
+- After every tool result, call
+  `update_citation_processor_from_tool_response(tool_response, processor)`
+  which extracts `citation_mapping` from `SearchDocsResponse` and
+  passes it to `processor.update_citation_mapping(...)`.
+- At stream end call `process_token(None)` to flush.
+
+Also implement `collapse_citations(text, existing_mapping, new_mapping)`
+that renumbers `[N]` references so they use the smallest available
+indices while preserving doc identity (used for multi-step deep
+research reports).
+
+<span class="hl">## 6. Prompt Engineering</span>
+
+Inject a `REQUIRE_CITATION_GUIDANCE` block into the system prompt only
+after a search tool has been invoked at least once. Wording must
+include:
+  - "cite relevant statements INLINE using [1], [2], ..."
+  - "DO NOT provide any links following the citations"
+  - "Cite inline as opposed to leaving all citations until the end"
+
+Also inject a short `CITATION_REMINDER` after each tool result and a
+`LAST_CYCLE_CITATION_REMINDER` when no more tool calls are allowed.
+
+<span class="hl">## 7. Streaming Packet Protocol</span>
+
+Define `StreamingType` enum and a base `Packet` envelope. Required
+event types include at minimum:
+- `agent_response_delta` (text chunk)
+- `citation_info` ({ citation_number: int, document_id: str })
+- `search_tool_queries_delta` (the expanded queries shown to the user)
+- `tool_kickoff` / `tool_result` (for transparency)
+- `stop_signal`
+
+Send `citation_info` BEFORE the corresponding `[[N]](url)` text token
+so the UI can prepare tooltip metadata before rendering.
+
+<span class="hl">## 8. Frontend Rendering</span>
+
+In the markdown renderer, intercept `[[N]](url)` links and replace
+them with a `&lt;Citation&gt;` component:
+- Renders as a small badge with the source name or short title.
+- On hover, show a compact card with title/blurb/metadata.
+- On click, open the full document in a side panel.
+Track `citation_info` events in a per-message map so the badge can
+show the right source even before the document panel is loaded.
+
+<span class="hl">## 9. Tests (write these as you go)</span>
+
+Mirror Onyx's `test_citation_processor.py` cases:
+- citation split across tokens
+- consecutive `[1][2]`
+- comma-separated `[1, 2, 3]`
+- double-bracket `[[1]]`
+- unicode brackets `【1】` `［1］`
+- citation inside code block (must be preserved verbatim)
+- spacing rules (no double spaces, no missing spaces before `[`)
+- invalid / unmapped citation number (warn, don't crash)
+- duplicate doc citation (formatted text yes, second CitationInfo no)
+- flush on `process_token(None)`
+
+For search:
+- weighted RRF fusion with overlapping rankings produces expected order
+- hybrid_alpha boundary (0.0, 0.5, 1.0) selects correct ranking profile
+- federated source executes once across multiple expanded queries
+- LLM section selection trims by token budget
+
+<span class="hl">## 10. Acceptance Criteria</span>
+
+- Asking a question that requires search returns an answer with
+  inline `[1]`, `[2]` tokens that, in the final UI, render as
+  hoverable, clickable badges linking to the right source.
+- Citations work correctly when the LLM streams `[1]` split across
+  multiple tokens, when it writes `[1, 2]`, and when it writes
+  `[[1]]`.
+- Citations inside fenced code blocks are NOT transformed.
+- Repeated citation of the same document does not flood the wire
+  with duplicate `citation_info` events.
+- Removing a tool result correctly removes its mapping from the
+  processor; later `[N]` referencing a removed mapping is logged
+  but does not crash.
+
+Build in this order: models → hybrid retrieval → SearchTool →
+DynamicCitationProcessor → streaming wiring → prompts → frontend
+component → tests. Keep PRs small. After each module, run its tests.
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ch9">
+      <h2>9. 結論與建議</h2>
+      <p>
+        Onyx 是一個技術深度與工程紀律皆相當高的 enterprise RAG 平台。
+        其 search 子系統的精髓在於 <strong>「LLM-in-the-loop」</strong> 多階段融合
+        (查詢改寫 → 平行 hybrid retrieval → 權重式 RRF → LLM 文件篩選 → 上下文擴展);
+        其 citation 子系統的精髓在於 <strong>「串流期即時重寫」</strong>
+        (狀態機處理 partial token、code block 安全、三種輸出模式、CitationInfo 先於文字)。
+      </p>
+      <p>對於想自建 RAG 產品的團隊,本研究的核心建議如下:</p>
+      <ol>
+        <li><strong>RAG 品質的關鍵不在於 reranker</strong>,而在於查詢擴展、權重融合與 LLM 篩選這三件事的組合。</li>
+        <li><strong>Citation 必須在串流時就重寫</strong>;事後處理會大幅破壞使用者體驗。</li>
+        <li><strong>citation_mapping 應該動態擴充</strong>(隨著工具回傳累積),而非一次定型。</li>
+        <li><strong>不要忽略 partial token、code block、unicode brackets</strong>;這些是讓 demo 看起來破功的常見坑。</li>
+        <li>若資源有限,可先以 OpenSearch 取代 Vespa,介面已抽象化、遷移成本低。</li>
+      </ol>
+      <p>第 8 章的 Prompt 已能讓他人在另一專案重現等價邏輯。
+         配合第 6 章的生命週期地圖逐步驗收,即可獲得與 Onyx 相當水準的 search & citation UX。</p>
+    </section>
+
+    <footer>
+      <p>本文件由 Claude Code 於 <code>claude/research-search-citation-31L9m</code> 分支自動生成。
+         所有引用之 file path 均可在 working tree 中以原始路徑找到。</p>
+    </footer>
+  </main>
+</div>
+</body>
+</html>
